@@ -10,13 +10,27 @@ project(
     meson_version: '>=1.1.1',
 )
 
+if (get_option('tests').enabled())
+# Apply local patches at configure time; --forward is a no-op if already applied
+run_command(
+    'patch', '-p1', '--forward',
+    '-i', meson.source_root() / 'patches/0001-renew-rekey.patch',
+    check: false,
+)
+endif
+
 cpp = meson.get_compiler('cpp')
 
-sdbusplus_dep = dependency('sdbusplus')
+if (get_option('tests').enabled())
+        sdbusplus_dep = subproject('sdbusplus').get_variable('sdbusplus_dep')
+	phosphor_dbus_interfaces_dep = dependency('phosphor-dbus-interfaces-ami')
+	phosphor_logging_dep = subproject('phosphor-logging').get_variable('phosphor_logging_dep')
+else
+        sdbusplus_dep = dependency('sdbusplus')
+	phosphor_dbus_interfaces_dep = dependency('phosphor-dbus-interfaces')
+	phosphor_logging_dep = dependency('phosphor-logging')
+endif
 sdeventplus_dep = dependency('sdeventplus')
-phosphor_dbus_interfaces_dep = dependency('phosphor-dbus-interfaces')
-phosphor_logging_dep = dependency('phosphor-logging')
-
 cli11_dep = dependency('cli11', required: false)
 has_cli11 = meson.get_compiler('cpp').has_header_symbol(
     'CLI/CLI.hpp',
