@@ -5,6 +5,7 @@
 #include "x509_utils.hpp"
 
 #include <openssl/asn1.h>
+#include <openssl/bio.h>
 #include <openssl/bn.h>
 #include <openssl/ec.h>
 #include <openssl/err.h>
@@ -14,6 +15,7 @@
 #include <openssl/opensslv.h>
 #include <openssl/pem.h>
 #include <openssl/rsa.h>
+#include <openssl/x509.h>
 #include <unistd.h>
 
 #include <phosphor-logging/elog-errors.hpp>
@@ -44,9 +46,7 @@ namespace phosphor::certs
 namespace
 {
 namespace fs = std::filesystem;
-using ::phosphor::logging::commit;
-using ::phosphor::logging::elog;
-using ::phosphor::logging::report;
+using namespace phosphor::logging;
 
 using ::sdbusplus::xyz::openbmc_project::Certs::Error::InvalidCertificate;
 using ::sdbusplus::xyz::openbmc_project::Common::Error::InternalFailure;
@@ -72,6 +72,11 @@ constexpr auto defaultKeyCurveID = "secp224r1";
 // PEM certificate block markers, defined in go/rfc/7468.
 constexpr std::string_view beginCertificate = "-----BEGIN CERTIFICATE-----";
 constexpr std::string_view endCertificate = "-----END CERTIFICATE-----";
+
+// Smart pointers to wrap openssl C types that need explicit free
+using BIO_ptr = std::unique_ptr<BIO, decltype(&BIO_free)>;
+using X509_ptr = std::unique_ptr<X509, decltype(&X509_free)>;
+using ASN1_TIME_ptr = std::unique_ptr<ASN1_TIME, decltype(&ASN1_STRING_free)>;
 
 /**
  * @brief Splits the given authorities list file and returns an array of
@@ -590,6 +595,10 @@ void Manager::generateCSRHelper(
     lg2::info("Given Key pair algorithm, KEYPAIRALGORITHM:{KEYPAIRALGORITHM}",
               "KEYPAIRALGORITHM", keyPairAlgorithm);
 
+    if (isRenew() == true)
+    {
+        pKey = getPrivateKey(certInstallPath);
+    }
     // Used EC algorithm as default if user did not give algorithm type.
     if (keyPairAlgorithm == "RSA")
         pKey = getRSAKeyPair(keyBitLength);
@@ -857,6 +866,278 @@ void Manager::writePrivateKey(const EVPPkeyPtr& pKey,
         lg2::error("Error occurred while writing private key to file");
         elog<InternalFailure>();
     }
+}
+
+/***************************************
+ * reKey - Create new key for generateCSR
+ ***************************************/
+std::string Manager::reKey(int64_t keyBitLength, std::string keyCurveId,
+                           std::string keyPairAlgorithm)
+{
+    std::string csr;
+
+    // check if key info
+    if (keyPairAlgorithm == "RSA")
+    {
+        if (keyBitLength == supportedKeyBitLength)
+        {
+            csrInfo.keyBitLength = keyBitLength;
+        }
+        else
+        {
+            log<level::ERR>("Given Key bit length for RSA is not supported",
+                            entry("KEYBITLENGTH=%PRIu64", keyBitLength));
+            elog<InternalFailure>();
+        }
+        csrInfo.keyCurveId = defaultKeyCurveID;
+    }
+    else if ((keyPairAlgorithm == "EC") || keyPairAlgorithm.empty())
+    {
+        if ((keyCurveId == SN_secp384r1) || (keyCurveId == SN_secp521r1) ||
+            (keyCurveId == SN_X9_62_prime256v1) ||
+            keyCurveId == defaultKeyCurveID)
+        {
+            csrInfo.keyCurveId = keyCurveId;
+        }
+        else
+        {
+            log<level::ERR>(
+                "Given Key curve ID for EC is not supported. Supporting "
+                "secp384r1, secp521r1, prime256v1, and secp224r1 only");
+            elog<InvalidArgument>(Argument::ARGUMENT_NAME("KEYCURVEID"),
+                                  Argument::ARGUMENT_VALUE(keyCurveId.c_str()));
+        }
+        csrInfo.keyBitLength = defaultKeyBitLength;
+    }
+    else
+    {
+        log<level::ERR>("Given Key pair algorithm is not supported. Supporting "
+                        "RSA and EC only");
+        elog<InvalidArgument>(
+            Argument::ARGUMENT_NAME("KEYPAIRALGORITHM"),
+            Argument::ARGUMENT_VALUE(keyPairAlgorithm.c_str()));
+    }
+
+    // load cert
+    X509_ptr cert(loadCert(certInstallPath));
+    // get the subject info from the current certificate
+    std::string subj =
+        X509_NAME_oneline(X509_get_subject_name(cert.get()), NULL, 0);
+
+    // parse the subject
+    parseSSLCert(subj);
+
+    csrInfo.keyPairAlgorithm = keyPairAlgorithm;
+
+    isRenew(false);
+    csr = generateCSR(
+        csrInfo.altName, csrInfo.challengePassword, csrInfo.city,
+        csrInfo.commonName, csrInfo.contactPerson, csrInfo.country,
+        csrInfo.email, csrInfo.givenName, csrInfo.initial, csrInfo.keyBitLength,
+        csrInfo.keyCurveId, csrInfo.keyPairAlgorithm, csrInfo.keyUsage,
+        csrInfo.organization, csrInfo.organizationalUnit, csrInfo.state,
+        csrInfo.surname, csrInfo.unstructuredName);
+    return csr;
+}
+
+/***************************************
+ * reNew - Renew for generateCSR
+ ***************************************/
+std::string Manager::reNew()
+{
+    std::string csr;
+
+    // Get certificate from file
+    BIO_ptr input(BIO_new(BIO_s_file()), BIO_free);
+    if (BIO_read_filename(input.get(), certInstallPath.c_str()) <= 0)
+    {
+        return std::string();
+    }
+    // Create an openssl certificate from the BIO
+    X509_ptr cert(PEM_read_bio_X509_AUX(input.get(), NULL, NULL, NULL),
+                  X509_free);
+
+    // Create a BIO to hold info from the cert
+    BIO_ptr output_bio(BIO_new(BIO_s_mem()), BIO_free);
+
+    X509_print_ex(output_bio.get(), cert.get(), 0, 0);
+
+    char buffer[32768];
+    int max_len = 32768;
+    memset(buffer, 0, max_len);
+    // Read one smaller than the buffer to make sure we end up with a null
+    // terminator no matter what
+    BIO_read(output_bio.get(), buffer, max_len - 1);
+
+    // Put the contents of the BIO into a C++ string
+    std::string cert_details = std::string(buffer);
+    BIO_reset(output_bio.get());
+
+    // get the subject
+    std::string subj =
+        X509_NAME_oneline(X509_get_subject_name(cert.get()), NULL, 0);
+    // get issuer
+    // auto iss  = X509_NAME_oneline(X509_get_issuer_name(cert.get()), NULL, 0);
+
+    parseSSLCert(subj);
+
+    // get the key info
+    if (cert_details.find("rsaEncryption") != std::string::npos)
+    {
+        csrInfo.keyPairAlgorithm = "RSA";
+        csrInfo.keyBitLength = defaultKeyBitLength; // only have one choice
+    }
+    else if (cert_details.find("id-ecPublicKey") != std::string::npos)
+    {
+        csrInfo.keyPairAlgorithm = "EC";
+        if (cert_details.find(SN_secp384r1))
+        {
+            csrInfo.keyCurveId = SN_secp384r1;
+        }
+        else if (cert_details.find(SN_secp521r1))
+        {
+            csrInfo.keyCurveId = SN_secp521r1;
+        }
+        else if (cert_details.find(SN_X9_62_prime256v1))
+        {
+            csrInfo.keyCurveId = SN_X9_62_prime256v1;
+        }
+        else
+        {
+            return std::string();
+        }
+    }
+    else
+    {
+        return std::string();
+    }
+    isRenew(true);
+    csr = generateCSR(
+        csrInfo.altName, csrInfo.challengePassword, csrInfo.city,
+        csrInfo.commonName, csrInfo.contactPerson, csrInfo.country,
+        csrInfo.email, csrInfo.givenName, csrInfo.initial, csrInfo.keyBitLength,
+        csrInfo.keyCurveId, csrInfo.keyPairAlgorithm, csrInfo.keyUsage,
+        csrInfo.organization, csrInfo.organizationalUnit, csrInfo.state,
+        csrInfo.surname, csrInfo.unstructuredName);
+    isRenew(false);
+    return csr;
+}
+
+/***************************************
+ * parseSSLCert - parse Certificate Info
+ ***************************************/
+int Manager::parseSSLCert(std::string subj)
+{
+    char target = 0x2f; // char '/'
+    unsigned int i, m = 1, n = 0;
+
+    // adding a '/' to the end so parsing will find the last element
+    subj.push_back('/');
+    // starting at 1 because 0 is already '/'
+    for (i = 1; i < subj.size(); ++i)
+    {
+        if (subj[i] == target)
+        {
+            n = i;
+            if (subj.substr(m, n - m).find("L=") != std::string::npos)
+            {
+                csrInfo.city = subj.substr(m + 2, n - m - 2);
+            }
+            else if (subj.substr(m, n - m).find("CN=") != std::string::npos)
+            {
+                csrInfo.commonName = subj.substr(m + 3, n - m - 3);
+            }
+            else if (subj.substr(m, n - m).find("name=") != std::string::npos)
+            {
+                csrInfo.contactPerson = subj.substr(m + 5, n - m - 5);
+            }
+            else if (subj.substr(m, n - m).find("C=") != std::string::npos)
+            {
+                csrInfo.country = subj.substr(m + 2, n - m - 2);
+            }
+            else if (subj.substr(m, n - m).find("emailAddress=") !=
+                     std::string::npos)
+            {
+                csrInfo.email = subj.substr(m + 13, n - m - 13);
+            }
+            else if (subj.substr(m, n - m).find("GN=") != std::string::npos)
+            {
+                csrInfo.givenName = subj.substr(m + 3, n - m - 3);
+            }
+            else if (subj.substr(m, n - m).find("initial=") !=
+                     std::string::npos)
+            {
+                csrInfo.initial = subj.substr(m + 8, n - m - 8);
+            }
+            else if (subj.substr(m, n - m).find("extendedKeyUsage=") !=
+                     std::string::npos)
+            {
+                csrInfo.keyUsage.push_back(subj.substr(m + 17, n - m - 17));
+            }
+            else if (subj.substr(m, n - m).find("keyUsage=") !=
+                     std::string::npos)
+            {
+                csrInfo.keyUsage.push_back(subj.substr(m + 9, n - m - 9));
+            }
+            else if (subj.substr(m, n - m).find("O=") != std::string::npos)
+            {
+                csrInfo.organization = subj.substr(m + 2, n - m - 2);
+            }
+            else if (subj.substr(m, n - m).find("OU=") != std::string::npos)
+            {
+                csrInfo.organizationalUnit = subj.substr(m + 3, n - m - 3);
+            }
+            else if (subj.substr(m, n - m).find("ST=") != std::string::npos)
+            {
+                csrInfo.state = subj.substr(m + 3, n - m - 3);
+            }
+            else if (subj.substr(m, n - m).find("SN=") != std::string::npos)
+            {
+                csrInfo.surname = subj.substr(m + 3, n - m - 3);
+            }
+            else if (subj.substr(m, n - m).find("unstructuredName=") !=
+                     std::string::npos)
+            {
+                csrInfo.unstructuredName = subj.substr(m + 3, n - m - 3);
+            }
+            // reset for next string
+            m = n + 1;
+            n = 0;
+        }
+    }
+
+    return 0;
+}
+
+/***************************************
+ * getPrivateKey - get the private key
+ ***************************************/
+EVPPkeyPtr Manager::getPrivateKey(const std::string& privKeyFileName)
+{
+    log<level::INFO>("Get private key to file");
+
+    // get private key file
+    fs::path privKeyPath = certParentInstallPath / privKeyFileName;
+
+    FILE* fp = std::fopen(privKeyPath.c_str(), "r");
+    if (fp == nullptr)
+    {
+        log<level::ERR>("Error occurred getting private key file");
+        elog<InternalFailure>();
+    }
+
+    // read private key
+    EVP_PKEY* pKey = nullptr;
+
+    if (!(pKey = PEM_read_PrivateKey(fp, nullptr, nullptr, nullptr)))
+    {
+        std::fclose(fp);
+        log<level::ERR>("Error occurred while reading private key");
+        elog<InternalFailure>();
+    }
+    std::fclose(fp);
+
+    return {pKey, &::EVP_PKEY_free};
 }
 
 void Manager::addEntry(X509_NAME* x509Name, const char* field,

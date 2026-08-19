@@ -195,6 +195,27 @@ class Manager : public internal::ManagerInterface
         std::string organizationalUnit, std::string state, std::string surname,
         std::string unstructuredName) override;
 
+    std::string reNew() override;
+    /** @brief Generate CSR with new key using current Certificate credentials
+     *
+     *  @param[in] keyBitLength - The length of the key in bits, if needed based
+     *      on the value of the KeyPairAlgorithm parameter.
+     *  @param[in] keyCurveId - The curve ID to be used with the key, if needed
+     *      based on the value of the KeyPairAlgorithm parameter.
+     *  @param[in] keyPairAlgorithm - The type of key pair for use with signing
+     *      algorithms. Valid built-in algorithm names for private key
+     *      generation are: RSA, DSA, DH and EC.
+     *  @return Reference to certificates' collection
+     */
+    std::string reKey(int64_t keyBitLength, std::string keyCurveId,
+                      std::string keyPairAlgorithm) override;
+
+    /** @brief Generate CSR with current key and current Certificate credentials
+     *
+     *  @return Reference to certificates' collection
+     */
+    // std::string isRenew();
+
     /** @brief Get reference to certificates' collection
      *
      *  @return Reference to certificates' collection
@@ -239,6 +260,14 @@ class Manager : public internal::ManagerInterface
      */
     void writePrivateKey(
         const std::unique_ptr<EVP_PKEY, decltype(&::EVP_PKEY_free)>& pKey,
+        const std::string& privKeyFileName);
+
+    /** @brief Get private key data from file
+     *
+     *  @param[in] privKeyFileName - private key filename
+     *  @return pKey - pointer to private key
+     */
+    std::unique_ptr<EVP_PKEY, decltype(&::EVP_PKEY_free)> getPrivateKey(
         const std::string& privKeyFileName);
 
     /** @brief Add the specified CSR field with the data
@@ -286,6 +315,13 @@ class Manager : public internal::ManagerInterface
      */
     std::unique_ptr<EVP_PKEY, decltype(&::EVP_PKEY_free)> getRSAKeyPair(
         const int64_t keyBitLength);
+
+    /** @brief Parsing Certificate Subject
+     *  Parsing Certificate Subject
+     *  @param[in]  subj - subject of certficate
+     *  @return     success/failure
+     */
+    int parseSSLCert(std::string subj);
 
     /** @brief Update certificate storage (remove outdated files, recreate
      * symbolic links, etc.).
@@ -339,5 +375,26 @@ class Manager : public internal::ManagerInterface
 
     /** @brief Certificate ID pool */
     uint64_t certIdCounter = 1;
+    struct
+    {
+        std::vector<std::string> altName;  // subjectAltName
+        std::string challengePassword;     // challengePassword
+        std::string city;                  // L
+        std::string commonName;            // CN
+        std::string contactPerson;         // name
+        std::string country;               // C
+        std::string email;                 // emailAddress
+        std::string givenName;             // GN
+        std::string initial;               // initial
+        uint64_t keyBitLength;             //
+        std::string keyCurveId;            //
+        std::string keyPairAlgorithm;      // algorithm
+        std::string organization;          // O
+        std::string organizationalUnit;    // OU
+        std::string state;                 // ST
+        std::string surname;               // SN
+        std::string unstructuredName;      // unstructuredName
+        std::vector<std::string> keyUsage; // keyUsage + extendedKeyUsage
+    } csrInfo;
 };
 } // namespace phosphor::certs
