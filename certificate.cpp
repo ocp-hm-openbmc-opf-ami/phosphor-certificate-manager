@@ -43,7 +43,10 @@ using ::phosphor::logging::elog;
 using InvalidCertificateError =
     ::sdbusplus::xyz::openbmc_project::Certs::Error::InvalidCertificate;
 using ::phosphor::logging::xyz::openbmc_project::Certs::InvalidCertificate;
+using ::sdbusplus::xyz::openbmc_project::Certs::Error::PrivateKeyNotFound;
 using ::sdbusplus::xyz::openbmc_project::Common::Error::InternalFailure;
+using PrivateKeyNotFoundReason = ::phosphor::logging::xyz::openbmc_project::
+    Certs::PrivateKeyNotFound::REASON;
 
 // RAII support for openSSL functions.
 using BIOMemPtr = std::unique_ptr<BIO, decltype(&::BIO_free)>;
@@ -576,7 +579,8 @@ void Certificate::checkAndAppendPrivateKey(const std::string& filePath)
         {
             lg2::error("Private key file is not found, FILE:{FILE}", "FILE",
                        privateKeyFile);
-            elog<InternalFailure>();
+            elog<PrivateKeyNotFound>(
+                PrivateKeyNotFoundReason("Private key file is not found"));
         }
 
         std::ifstream privKeyFileStream;
