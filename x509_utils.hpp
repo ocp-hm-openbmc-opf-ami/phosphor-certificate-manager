@@ -33,6 +33,13 @@ std::unique_ptr<X509, decltype(&::X509_free)> loadCert(
 void validateCertificateStartDate(X509& cert);
 
 /**
+ * @brief verify the encryption of the private key
+ * @param[in] certFilePath refrence to the certificate object with private key.
+ * @return  void
+ */
+void validatePrivateKeyEncryption(const std::string& certFilePath);
+
+/**
  * @brief Parses the certificate and throws error if certificate key length
  * is in not supported range
  * @param[in] cert Reference to certificate object uploaded

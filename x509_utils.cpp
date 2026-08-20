@@ -28,10 +28,38 @@ namespace
 {
 
 using ::phosphor::logging::elog;
+using ::sdbusplus::xyz::openbmc_project::Certs::Error::CertificateFileExpired;
+using ::sdbusplus::xyz::openbmc_project::Certs::Error::
+    CertificateFileSizeExceeded;
+using ::sdbusplus::xyz::openbmc_project::Certs::Error::CertificateFileUntrusted;
+using ::sdbusplus::xyz::openbmc_project::Certs::Error::
+    CertificateKeyLengthTooSmall;
 using ::sdbusplus::xyz::openbmc_project::Certs::Error::InvalidCertificate;
+using ::sdbusplus::xyz::openbmc_project::Certs::Error::PrivateFileSizeExceeded;
+using ::sdbusplus::xyz::openbmc_project::Certs::Error::
+    PrivateKeyCertificateFileNotMatch;
+using ::sdbusplus::xyz::openbmc_project::Certs::Error::PrivateKeyFileEncrypted;
+using ::sdbusplus::xyz::openbmc_project::Certs::Error::
+    VerifyCertificateFileFailed;
 using ::sdbusplus::xyz::openbmc_project::Common::Error::InternalFailure;
 using Reason = ::phosphor::logging::xyz::openbmc_project::Certs::
     InvalidCertificate::REASON;
+using CertificateKeyLengthTooSmallReason = ::phosphor::logging::xyz::
+    openbmc_project::Certs::CertificateKeyLengthTooSmall::REASON;
+using CertificateFileSizeExceededReason = ::phosphor::logging::xyz::
+    openbmc_project::Certs::CertificateFileSizeExceeded::REASON;
+using PrivateFileSizeExceededReason = ::phosphor::logging::xyz::
+    openbmc_project::Certs::PrivateFileSizeExceeded::REASON;
+using CertificateFileUntrustedReason = ::phosphor::logging::xyz::
+    openbmc_project::Certs::CertificateFileUntrusted::REASON;
+using VerifyCertificateFileFailedReason = ::phosphor::logging::xyz::
+    openbmc_project::Certs::VerifyCertificateFileFailed::REASON;
+using PrivateKeyCertificateFileNotMatchReason = ::phosphor::logging::xyz::
+    openbmc_project::Certs::PrivateKeyCertificateFileNotMatch::REASON;
+using CertificateFileExpiredReason = ::phosphor::logging::xyz::openbmc_project::
+    Certs::CertificateFileExpired::REASON;
+using PrivateKeyFileEncryptedReason = ::phosphor::logging::xyz::
+    openbmc_project::Certs::PrivateKeyFileEncrypted::REASON;
 
 // RAII support for openSSL functions.
 using X509StorePtr = std::unique_ptr<X509_STORE, decltype(&::X509_STORE_free)>;
@@ -137,8 +165,8 @@ void validateCertificateStartDate(X509& cert)
     if (days < 0 || secs < 0)
     {
         lg2::error("Certificate valid date starts before the Unix Epoch");
-        elog<InvalidCertificate>(
-            Reason("NotBefore should after 19700101000000Z"));
+        elog<VerifyCertificateFileFailed>(VerifyCertificateFileFailedReason(
+            "NotBefore should after 19700101000000Z"));
     }
 }
 
@@ -189,12 +217,21 @@ void validateCertificateKeyLength(X509& cert)
     }
     lg2::info("Certificate cryptographic length, KEYLENGTH:{KEYLENGTH}",
               "KEYLENGTH", keyLen);
-    if (keyLen < minKeyBitLength || keyLen > maxKeyBitLength)
+    if (keyLen < minKeyBitLength)
     {
         lg2::error(
             "Invalid cryptographic length certificate uploaded, KEYLENGTH:{KEYLENGTH}",
             "KEYLENGTH", keyLen);
-        elog<InvalidCertificate>(Reason("Invalid key length certificate"));
+        elog<CertificateKeyLengthTooSmall>(CertificateKeyLengthTooSmallReason(
+            "Invalid key length certificate"));
+    }
+    else if (keyLen > maxKeyBitLength)
+    {
+        lg2::error(
+            "Invalid cryptographic length certificate uploaded, KEYLENGTH:{KEYLENGTH}",
+            "KEYLENGTH", keyLen);
+        elog<CertificateFileSizeExceeded>(CertificateFileSizeExceededReason(
+            "Invalid key length certificate"));
     }
 }
 
@@ -255,7 +292,8 @@ void validateCertificateAgainstStore(X509_STORE& x509Store, X509& cert)
         if (errCode == X509_V_ERR_CERT_HAS_EXPIRED)
         {
             lg2::error("Expired certificate ");
-            elog<InvalidCertificate>(Reason("Expired Certificate"));
+            elog<CertificateFileExpired>(
+                CertificateFileExpiredReason("Expired Certificate"));
         }
         // Logging general error here.
         lg2::error(
@@ -317,4 +355,38 @@ std::unique_ptr<X509, decltype(&::X509_free)> parseCert(const std::string& pem)
     }
     return cert;
 }
+
+void validatePrivateKeyEncryption(const std::string& pemFilePath)
+{
+    FILE* pemFilePtr = fopen(pemFilePath.c_str(), "r");
+    if (!pemFilePtr)
+    {
+        lg2::error("error reading PEM file.");
+        elog<InvalidCertificate>(Reason("Unable to open Pem file"));
+    }
+
+    EVP_PKEY* pkey = PEM_read_PrivateKey(pemFilePtr, nullptr, nullptr, nullptr);
+
+    if (pkey == nullptr)
+    {
+        lg2::error("Private key is encrypted/Failed to read the private key");
+        elog<PrivateKeyFileEncrypted>(
+            PrivateKeyFileEncryptedReason("PrivateKey is encrypted"));
+    }
+
+    int maxKeyBitLength = 4096;
+    int keyLength = EVP_PKEY_bits(pkey);
+
+    if (keyLength > maxKeyBitLength)
+    {
+        lg2::error(
+            "Invalid cryptographic length certificate uploaded, KEYLENGTH:{KEYLENGTH}",
+            "KEYLENGTH", keyLength);
+        elog<PrivateFileSizeExceeded>(PrivateFileSizeExceededReason(
+            "Invalid cryptographic length PrivateKey uploaded, KEYLENGTH:{KEYLENGTH} KEYLENGTH :"));
+    }
+
+    EVP_PKEY_free(pkey);
+}
+
 } // namespace phosphor::certs

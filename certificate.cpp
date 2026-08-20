@@ -43,10 +43,14 @@ using ::phosphor::logging::elog;
 using InvalidCertificateError =
     ::sdbusplus::xyz::openbmc_project::Certs::Error::InvalidCertificate;
 using ::phosphor::logging::xyz::openbmc_project::Certs::InvalidCertificate;
+using ::sdbusplus::xyz::openbmc_project::Certs::Error::
+    PrivateKeyCertificateFileNotMatch;
 using ::sdbusplus::xyz::openbmc_project::Certs::Error::PrivateKeyNotFound;
 using ::sdbusplus::xyz::openbmc_project::Common::Error::InternalFailure;
 using PrivateKeyNotFoundReason = ::phosphor::logging::xyz::openbmc_project::
     Certs::PrivateKeyNotFound::REASON;
+using PrivateKeyCertificateFileNotMatchReason = ::phosphor::logging::xyz::
+    openbmc_project::Certs::PrivateKeyCertificateFileNotMatch::REASON;
 
 // RAII support for openSSL functions.
 using BIOMemPtr = std::unique_ptr<BIO, decltype(&::BIO_free)>;
@@ -229,8 +233,9 @@ Certificate::Certificate(sdbusplus::bus_t& bus, const std::string& objPath,
     auto installHelper = [this](const auto& filePath) {
         if (!compareKeys(filePath))
         {
-            elog<InvalidCertificateError>(InvalidCertificate::REASON(
-                "Private key does not match the Certificate"));
+            elog<PrivateKeyCertificateFileNotMatch>(
+                PrivateKeyCertificateFileNotMatchReason(
+                    "Private key does not match the Certificate"));
         };
     };
     typeFuncMap[CertificateType::server] = installHelper;
@@ -331,6 +336,15 @@ void Certificate::install(const std::string& certSrcFilePath, bool restore)
         lg2::error("File is empty, FILE:{FILE}, ERR:{ERR}", "FILE",
                    certSrcFilePath, "ERR", e);
         elog<InternalFailure>();
+    }
+
+    validatePrivateKeyEncryption(certSrcFilePath);
+
+    if (!compareKeys(certSrcFilePath))
+    {
+        elog<PrivateKeyCertificateFileNotMatch>(
+            PrivateKeyCertificateFileNotMatchReason(
+                "Private key does not match the Certificate"));
     }
 
     X509StorePtr x509Store = getX509Store(certSrcFilePath);
