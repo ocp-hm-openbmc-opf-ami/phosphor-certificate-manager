@@ -25,6 +25,11 @@ option(
     description: 'Install authority cert configs',
 )
 
+option('config-asd',
+    type: 'feature',
+    description: 'Install asd cert configs',
+)
+
 option(
     'authorities-list-name',
     type: 'string',

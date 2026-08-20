@@ -34,6 +34,15 @@ if get_option('config-authority').allowed()
     ]
 endif
 
+if not get_option('config-asd').disabled()
+    busconfig += 'busconfig/phosphor-asd-cert-config.conf'
+    certs += 'env/asd'
+    systemd_alias += [[
+        '../phosphor-certificate-manager@.service',
+        'multi-user.target.wants/phosphor-certificate-manager@asd.service'
+    ]]
+endif
+
 install_data(service_files, install_dir: systemd_system_unit_dir)
 
 install_data(busconfig, install_dir: busconfig_dir)
