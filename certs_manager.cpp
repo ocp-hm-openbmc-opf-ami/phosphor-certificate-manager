@@ -48,6 +48,7 @@ namespace
 namespace fs = std::filesystem;
 using namespace phosphor::logging;
 
+using ::sdbusplus::xyz::openbmc_project::Certs::Error::CertificateExists;
 using ::sdbusplus::xyz::openbmc_project::Certs::Error::InvalidCertificate;
 using ::sdbusplus::xyz::openbmc_project::Common::Error::InternalFailure;
 using ::sdbusplus::xyz::openbmc_project::Common::Error::NotAllowed;
@@ -55,6 +56,8 @@ using NotAllowedReason =
     ::phosphor::logging::xyz::openbmc_project::Common::NotAllowed::REASON;
 using InvalidCertificateReason = ::phosphor::logging::xyz::openbmc_project::
     Certs::InvalidCertificate::REASON;
+using CertificateExistsReason =
+    ::phosphor::logging::xyz::openbmc_project::Certs::CertificateExists::REASON;
 using ::sdbusplus::xyz::openbmc_project::Common::Error::InvalidArgument;
 using Argument =
     ::phosphor::logging::xyz::openbmc_project::Common::InvalidArgument;
@@ -258,7 +261,8 @@ std::string Manager::install(const std::string filePath)
 {
     if (certType != CertificateType::authority && !installedCerts.empty())
     {
-        elog<NotAllowed>(NotAllowedReason("Certificate already exist"));
+        elog<CertificateExists>(
+            CertificateExistsReason("Certificate already exist"));
     }
     else if (certType == CertificateType::authority &&
              installedCerts.size() >= maxNumAuthorityCertificates)
@@ -278,7 +282,8 @@ std::string Manager::install(const std::string filePath)
     }
     else
     {
-        elog<NotAllowed>(NotAllowedReason("Certificate already exist"));
+        elog<CertificateExists>(
+            CertificateExistsReason("Certificate already exist"));
     }
 
     return certObjectPath;
