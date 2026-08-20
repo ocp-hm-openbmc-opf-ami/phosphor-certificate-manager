@@ -227,6 +227,8 @@ class Certificate : public internal::CertificateInterface
 
     std::string getCertificate();
 
+    void populateCertProperties(X509& cert);
+
   private:
     /**
      * @brief Populate certificate properties by parsing given certificate

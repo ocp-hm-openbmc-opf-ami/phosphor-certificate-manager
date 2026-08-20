@@ -445,6 +445,11 @@ void Certificate::populateProperties()
     populateProperties(*cert);
 }
 
+void Certificate::populateCertProperties(X509& cert)
+{
+    populateProperties(cert);
+}
+
 std::string Certificate::getCertId() const
 {
     return certId;

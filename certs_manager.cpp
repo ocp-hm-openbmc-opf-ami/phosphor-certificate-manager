@@ -535,6 +535,18 @@ void Manager::replaceCertificate(Certificate* const certificate,
             }
         }
         installChain_Cert(filePath);
+
+        using phosphor::certs::Certificate;
+        try
+        {
+            auto cert = loadCert(filePath);
+            certificate->populateCertProperties(*cert);
+        }
+        catch (const std::exception& e)
+        {
+            lg2::error("Failed to parse PEM chain leaf cert, ERR:{ERR}", "ERR",
+                       e.what());
+        }
     }
 }
 
