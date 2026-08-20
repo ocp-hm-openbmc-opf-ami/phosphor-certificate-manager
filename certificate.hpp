@@ -71,6 +71,9 @@ using AppendPrivKeyFunc = std::function<void(const std::string&)>;
 using X509Ptr = std::unique_ptr<X509, decltype(&::X509_free)>;
 } // namespace internal
 
+using CertsTypes =
+    sdbusplus::server::xyz::openbmc_project::certs::Certificate::Type;
+
 class Manager; // Forward declaration for Certificate Manager.
 
 /** @class Certificate
@@ -216,6 +219,14 @@ class Certificate : public internal::CertificateInterface
      */
     void setCertInstallPath(const std::string& path);
 
+    void setCertificateType(CertsTypes type);
+
+    CertsTypes getCertificateType();
+
+    void setCertificate(std::string payload);
+
+    std::string getCertificate();
+
   private:
     /**
      * @brief Populate certificate properties by parsing given certificate
@@ -230,7 +241,10 @@ class Certificate : public internal::CertificateInterface
     /** @brief Check and append private key to the certificate file
      *         If private key is not present in the certificate file append the
      *         certificate file with private key existing in the system.
-     *  @param[in] filePath - Certificate and key full file path.
+     *  @param[in] filePath - Certificate and key full file path..
+     *
+     *
+     *
      *  @return void.
      */
     void checkAndAppendPrivateKey(const std::string& filePath);

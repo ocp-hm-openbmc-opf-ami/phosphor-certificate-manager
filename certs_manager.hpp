@@ -78,6 +78,12 @@ class Manager : public internal::ManagerInterface
      */
     std::string install(const std::string filePath) override;
 
+    /** @brief Implementation for Install chain certificate
+     *
+     *  @parm[in] filepath
+     * */
+    void installChain_Cert(const std::string filePath);
+
     /** @brief Implementation for InstallAll
      *  Install the authority list and restart the associated services.
      *

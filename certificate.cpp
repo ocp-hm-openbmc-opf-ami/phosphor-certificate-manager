@@ -476,6 +476,23 @@ void Certificate::storageUpdate()
         }
     }
 }
+void Certificate::setCertificateType(CertsTypes type)
+{
+    certificateType(type);
+}
+CertsTypes Certificate::getCertificateType()
+{
+    return certificateType();
+}
+
+void Certificate::setCertificate(std::string payload)
+{
+    chainCertString(payload);
+}
+std::string Certificate::getCertificate()
+{
+    return chainCertString();
+}
 
 void Certificate::populateProperties(X509& cert)
 {

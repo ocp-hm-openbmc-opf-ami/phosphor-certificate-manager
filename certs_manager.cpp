@@ -288,6 +288,56 @@ std::string Manager::install(const std::string filePath)
 
     return certObjectPath;
 }
+void Manager::installChain_Cert(const std::string filePath)
+{
+    std::string tmp_cert;
+    fs::path sourceFile(filePath);
+    if (!fs::exists(sourceFile))
+    {
+        lg2::error("File is Missing, FILE:{FILE}", "FILE", filePath);
+        elog<InternalFailure>();
+    }
+    std::vector<std::string> httpsChain = splitCertificates(sourceFile);
+    if (httpsChain.size() > 5)
+    {
+        elog<NotAllowed>(NotAllowedReason("Certificates limit reached"));
+    }
+    lg2::info("Starts Https chain list install");
+    for (std::string& c : httpsChain)
+    {
+        tmp_cert.append(c);
+    }
+    for (const auto& cert : installedCerts)
+    {
+        cert->setCertificate(tmp_cert);
+        break;
+    }
+    fs::path httpsChainStore(certInstallPath);
+    fs::path httpsChainListFile =
+        httpsChainStore / defaultHttpsChainListFileName;
+    // Atomically install all the certificates
+    fs::path tempPath = Certificate::generateUniqueFilePath(httpsChainStore);
+    fs::create_directory(tempPath);
+    // Copies the Https list
+    Certificate::copyCertificate(sourceFile,
+                                 tempPath / defaultHttpsChainListFileName);
+    X509StorePtr x509Store = getX509Store(sourceFile);
+
+    for (const auto& httpsSingle : httpsChain)
+    {
+        std::string tmp = httpsSingle;
+        internal::X509Ptr cert = parseCert(httpsSingle);
+        validateCertificateAgainstStore(*x509Store, *cert);
+        validateCertificateStartDate(*cert);
+        validateCertificateKeyLength(*cert);
+        validateCertificateInSSLContext(*cert);
+    }
+    for (const fs::path& f : fs::directory_iterator(tempPath))
+    {
+        fs::path path = certInstallPath;
+        fs::copy(tempPath / f.filename(), path.parent_path());
+    }
+}
 
 std::vector<sdbusplus::message::object_path> Manager::installAll(
     const std::string filePath)
@@ -402,6 +452,7 @@ void Manager::deleteAll()
             fs::remove(authoritiesList);
         }
     }
+
     certIdCounter = 1;
     storageUpdate();
     reloadOrReset(unitToRestart);
@@ -414,6 +465,17 @@ void Manager::deleteCertificate(const Certificate* const certificate)
                      [certificate](const std::unique_ptr<Certificate>& cert) {
                          return (cert.get() == certificate);
                      });
+
+    if (certType == CertificateType::server)
+    {
+        if (fs::path httpsList = fs::path(certInstallPath).parent_path() /
+                                 defaultHttpsChainListFileName;
+            fs::exists(httpsList))
+        {
+            fs::remove(httpsList);
+        }
+    }
+
     if (certIt != installedCerts.end())
     {
         installedCerts.erase(certIt);
@@ -431,15 +493,42 @@ void Manager::deleteCertificate(const Certificate* const certificate)
 void Manager::replaceCertificate(Certificate* const certificate,
                                  const std::string& filePath)
 {
-    if (isCertificateUnique(filePath, certificate))
+    CertsTypes CertType;
+    for (const auto& cert : installedCerts)
     {
-        certificate->install(filePath, false);
-        storageUpdate();
-        reloadOrReset(unitToRestart);
+        CertType = cert->getCertificateType();
     }
-    else
+    auto contypestr =
+        sdbusplus::common::xyz::openbmc_project::certs::convertForMessage(
+            CertType);
+
+    syslog(LOG_INFO, "Get cert %s \r\n", std::string(contypestr).c_str());
+
+    if (contypestr == "xyz.openbmc_project.Certs.Certificate.Type.PEM")
     {
-        elog<NotAllowed>(NotAllowedReason("Certificate already exist"));
+        if (isCertificateUnique(filePath, certificate))
+        {
+            certificate->install(filePath, false);
+            storageUpdate();
+            reloadOrReset(unitToRestart);
+        }
+        else
+        {
+            elog<NotAllowed>(NotAllowedReason("Certificate already exist"));
+        }
+    }
+    else if (contypestr ==
+             "xyz.openbmc_project.Certs.Certificate.Type.PEMchain")
+    {
+        fs::path chainFile = fs::path(certInstallPath).parent_path();
+        chainFile = chainFile / defaultHttpsChainListFileName;
+        if (fs::exists(chainFile))
+        {
+            elog<NotAllowed>(
+                NotAllowedReason("Certificate Chain already exist"));
+            return;
+        }
+        installChain_Cert(filePath);
     }
 }
 
@@ -1283,6 +1372,50 @@ void Manager::createCertificates()
         {
             report<InvalidCertificate>(InvalidCertificateReason(
                 "Existing certificate file is corrupted"));
+        }
+
+        fs::path chainFile = fs::path(certInstallPath).parent_path();
+        chainFile = chainFile / defaultHttpsChainListFileName;
+        if (!fs::exists(chainFile))
+        {
+            return;
+        }
+        std::vector<std::string> https = splitCertificates(chainFile.string());
+
+        /*Certificate lenght should be more than one, after that only it will
+         * consider as chain*/
+        if (https.size() > 1)
+        {
+            std::string cert_buff;
+            installedCerts[0]->setCertificateType(
+                sdbusplus::server::xyz::openbmc_project::certs::Certificate::
+                    Type::PEM);
+            /*Read the data from chain certificate update in DBUS property*/
+            std::ifstream inputCertFileStream;
+            inputCertFileStream.exceptions(
+                std::ifstream::failbit | std::ifstream::badbit |
+                std::ifstream::eofbit);
+            try
+            {
+                std::string buf;
+                inputCertFileStream.open(chainFile);
+                while (std::getline(inputCertFileStream, buf))
+                {
+                    cert_buff.append(buf);
+                }
+                inputCertFileStream.close();
+            }
+            catch (const std::exception& e)
+            {
+                lg2::error("Fail to read chain certificate");
+            }
+            installedCerts[0]->setCertificate(cert_buff);
+        }
+        else
+        {
+            installedCerts[0]->setCertificateType(
+                sdbusplus::server::xyz::openbmc_project::certs::Certificate::
+                    Type::PEMchain);
         }
     }
 }
