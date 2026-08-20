@@ -338,15 +338,6 @@ void Certificate::install(const std::string& certSrcFilePath, bool restore)
         elog<InternalFailure>();
     }
 
-    validatePrivateKeyEncryption(certSrcFilePath);
-
-    if (!compareKeys(certSrcFilePath))
-    {
-        elog<PrivateKeyCertificateFileNotMatch>(
-            PrivateKeyCertificateFileNotMatchReason(
-                "Private key does not match the Certificate"));
-    }
-
     X509StorePtr x509Store = getX509Store(certSrcFilePath);
 
     // Load Certificate file into the X509 structure.
