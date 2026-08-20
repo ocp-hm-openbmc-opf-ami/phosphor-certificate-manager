@@ -701,7 +701,7 @@ void Manager::generateCSRHelper(
     }
     // Used EC algorithm as default if user did not give algorithm type.
     if (keyPairAlgorithm == "RSA")
-        pKey = getRSAKeyPair(keyBitLength);
+        pKey = generateRSAKeyPair(keyBitLength);
     else if ((keyPairAlgorithm == "EC") || (keyPairAlgorithm.empty()))
         pKey = generateECKeyPair(keyCurveId);
     else
