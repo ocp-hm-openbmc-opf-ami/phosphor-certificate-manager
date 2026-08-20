@@ -524,9 +524,15 @@ void Manager::replaceCertificate(Certificate* const certificate,
         chainFile = chainFile / defaultHttpsChainListFileName;
         if (fs::exists(chainFile))
         {
-            elog<NotAllowed>(
-                NotAllowedReason("Certificate Chain already exist"));
-            return;
+            try
+            {
+                fs::remove(chainFile);
+            }
+            catch (const std::exception& e)
+            {
+                lg2::error("Failed to deleteCertificate");
+                elog<InternalFailure>();
+            }
         }
         installChain_Cert(filePath);
     }
