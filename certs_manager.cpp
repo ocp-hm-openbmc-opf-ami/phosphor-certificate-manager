@@ -273,6 +273,12 @@ std::string Manager::install(const std::string filePath)
     std::string certObjectPath;
     if (isCertificateUnique(filePath))
     {
+        X509StorePtr x509Store = getX509Store(filePath);
+        // Load Certificate file into the X509 structure.
+        internal::X509Ptr cert = loadCert(filePath);
+        // Perform validation
+        validateCertificateAgainstStore(*x509Store, *cert);
+        validateCertificateStartDate(*cert);
         certObjectPath = objectPath + '/' + std::to_string(certIdCounter);
         installedCerts.emplace_back(std::make_unique<Certificate>(
             bus, certObjectPath, certType, certInstallPath, filePath,
