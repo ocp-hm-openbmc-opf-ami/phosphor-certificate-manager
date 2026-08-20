@@ -7,6 +7,7 @@
 
 #include <openssl/asn1.h>
 #include <openssl/bio.h>
+#include <openssl/bn.h>
 #include <openssl/buffer.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
@@ -14,6 +15,7 @@
 #include <openssl/objects.h>
 #include <openssl/opensslv.h>
 #include <openssl/pem.h>
+#include <openssl/x509.h>
 #include <openssl/x509v3.h>
 
 #include <phosphor-logging/elog-errors.hpp>
@@ -575,6 +577,31 @@ void Certificate::populateProperties(X509& cert)
     ASN1_TIME* notBefore = X509_get_notBefore(&cert);
     ASN1_TIME_diff(&days, &secs, epoch.get(), notBefore);
     validNotBefore((days * dayToSeconds) + secs);
+
+    EVP_PKEY* pkey = X509_get_pubkey(&cert);
+    uint16_t keySize =
+        EVP_PKEY_bits(pkey); // returns key size in bits, e.g., 2048
+    EVP_PKEY_free(pkey);
+    publicKey(keySize);
+
+    ASN1_INTEGER* serial = X509_get_serialNumber(&cert);
+    BIGNUM* bn = ASN1_INTEGER_to_BN(serial, NULL);
+    char* hex = BN_bn2hex(bn);
+    std::string serialStr(hex);
+    serialNumber(serialStr);
+    BN_free(bn);
+    OPENSSL_free(hex);
+
+    int sig_nid = X509_get_signature_nid(&cert);
+    const char* sigAlgo =
+        OBJ_nid2ln(sig_nid); // long name (e.g., "sha256WithRSAEncryption")
+    std::string signatureAlgo(sigAlgo);
+    signatureAlgorithm(signatureAlgo);
+
+    long version = X509_get_version(&cert); // 0 = v1, 1 = v2, 2 = v3
+    std::string versionStr =
+        std::to_string(version + 1); // Convert to human-readable v1/v2/v3
+    certificateVersion(versionStr);
 }
 
 void Certificate::checkAndAppendPrivateKey(const std::string& filePath)
