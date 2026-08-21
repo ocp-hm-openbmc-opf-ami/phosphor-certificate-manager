@@ -1413,7 +1413,7 @@ void Manager::createCertificates()
             std::string cert_buff;
             installedCerts[0]->setCertificateType(
                 sdbusplus::server::xyz::openbmc_project::certs::Certificate::
-                    Type::PEM);
+                    Type::PEMchain);
             /*Read the data from chain certificate update in DBUS property*/
             std::ifstream inputCertFileStream;
             inputCertFileStream.exceptions(
@@ -1439,7 +1439,7 @@ void Manager::createCertificates()
         {
             installedCerts[0]->setCertificateType(
                 sdbusplus::server::xyz::openbmc_project::certs::Certificate::
-                    Type::PEMchain);
+                    Type::PEM);
         }
     }
 }
