@@ -1108,15 +1108,15 @@ std::string Manager::reNew()
     else if (cert_details.find("id-ecPublicKey") != std::string::npos)
     {
         csrInfo.keyPairAlgorithm = "EC";
-        if (cert_details.find(SN_secp384r1))
+        if (cert_details.find(SN_secp384r1) != std::string::npos)
         {
             csrInfo.keyCurveId = SN_secp384r1;
         }
-        else if (cert_details.find(SN_secp521r1))
+        else if (cert_details.find(SN_secp521r1) != std::string::npos)
         {
             csrInfo.keyCurveId = SN_secp521r1;
         }
-        else if (cert_details.find(SN_X9_62_prime256v1))
+        else if (cert_details.find(SN_X9_62_prime256v1) != std::string::npos)
         {
             csrInfo.keyCurveId = SN_X9_62_prime256v1;
         }
