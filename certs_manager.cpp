@@ -499,14 +499,10 @@ void Manager::deleteCertificate(const Certificate* const certificate)
 void Manager::replaceCertificate(Certificate* const certificate,
                                  const std::string& filePath)
 {
-    CertsTypes CertType;
-    for (const auto& cert : installedCerts)
-    {
-        CertType = cert->getCertificateType();
-    }
+    CertsTypes certType = certificate->getCertificateType();
     auto contypestr =
         sdbusplus::common::xyz::openbmc_project::certs::convertForMessage(
-            CertType);
+            certType);
 
     syslog(LOG_INFO, "Get cert %s \r\n", std::string(contypestr).c_str());
 
