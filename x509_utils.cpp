@@ -35,10 +35,8 @@ using ::sdbusplus::xyz::openbmc_project::Certs::Error::CertificateFileUntrusted;
 using ::sdbusplus::xyz::openbmc_project::Certs::Error::
     CertificateKeyLengthTooSmall;
 using ::sdbusplus::xyz::openbmc_project::Certs::Error::InvalidCertificate;
-using ::sdbusplus::xyz::openbmc_project::Certs::Error::PrivateFileSizeExceeded;
 using ::sdbusplus::xyz::openbmc_project::Certs::Error::
     PrivateKeyCertificateFileNotMatch;
-using ::sdbusplus::xyz::openbmc_project::Certs::Error::PrivateKeyFileEncrypted;
 using ::sdbusplus::xyz::openbmc_project::Certs::Error::
     VerifyCertificateFileFailed;
 using ::sdbusplus::xyz::openbmc_project::Common::Error::InternalFailure;
@@ -48,8 +46,6 @@ using CertificateKeyLengthTooSmallReason = ::phosphor::logging::xyz::
     openbmc_project::Certs::CertificateKeyLengthTooSmall::REASON;
 using CertificateFileSizeExceededReason = ::phosphor::logging::xyz::
     openbmc_project::Certs::CertificateFileSizeExceeded::REASON;
-using PrivateFileSizeExceededReason = ::phosphor::logging::xyz::
-    openbmc_project::Certs::PrivateFileSizeExceeded::REASON;
 using CertificateFileUntrustedReason = ::phosphor::logging::xyz::
     openbmc_project::Certs::CertificateFileUntrusted::REASON;
 using VerifyCertificateFileFailedReason = ::phosphor::logging::xyz::
@@ -58,8 +54,6 @@ using PrivateKeyCertificateFileNotMatchReason = ::phosphor::logging::xyz::
     openbmc_project::Certs::PrivateKeyCertificateFileNotMatch::REASON;
 using CertificateFileExpiredReason = ::phosphor::logging::xyz::openbmc_project::
     Certs::CertificateFileExpired::REASON;
-using PrivateKeyFileEncryptedReason = ::phosphor::logging::xyz::
-    openbmc_project::Certs::PrivateKeyFileEncrypted::REASON;
 
 // RAII support for openSSL functions.
 using X509StorePtr = std::unique_ptr<X509_STORE, decltype(&::X509_STORE_free)>;
@@ -354,39 +348,6 @@ std::unique_ptr<X509, decltype(&::X509_free)> parseCert(const std::string& pem)
         elog<InternalFailure>();
     }
     return cert;
-}
-
-void validatePrivateKeyEncryption(const std::string& pemFilePath)
-{
-    FILE* pemFilePtr = fopen(pemFilePath.c_str(), "r");
-    if (!pemFilePtr)
-    {
-        lg2::error("error reading PEM file.");
-        elog<InvalidCertificate>(Reason("Unable to open Pem file"));
-    }
-
-    EVP_PKEY* pkey = PEM_read_PrivateKey(pemFilePtr, nullptr, nullptr, nullptr);
-
-    if (pkey == nullptr)
-    {
-        lg2::error("Private key is encrypted/Failed to read the private key");
-        elog<PrivateKeyFileEncrypted>(
-            PrivateKeyFileEncryptedReason("PrivateKey is encrypted"));
-    }
-
-    int maxKeyBitLength = 4096;
-    int keyLength = EVP_PKEY_bits(pkey);
-
-    if (keyLength > maxKeyBitLength)
-    {
-        lg2::error(
-            "Invalid cryptographic length certificate uploaded, KEYLENGTH:{KEYLENGTH}",
-            "KEYLENGTH", keyLength);
-        elog<PrivateFileSizeExceeded>(PrivateFileSizeExceededReason(
-            "Invalid cryptographic length PrivateKey uploaded, KEYLENGTH:{KEYLENGTH} KEYLENGTH :"));
-    }
-
-    EVP_PKEY_free(pkey);
 }
 
 } // namespace phosphor::certs
