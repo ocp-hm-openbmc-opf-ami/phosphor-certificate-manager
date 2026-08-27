@@ -243,7 +243,7 @@ class Certificate : public internal::CertificateInterface
     /** @brief Check and append private key to the certificate file
      *         If private key is not present in the certificate file append the
      *         certificate file with private key existing in the system.
-     *  @param[in] filePath - Certificate and key full file path..
+     *  @param[in] filePath - Certificate and key full file path.
      *
      *
      *

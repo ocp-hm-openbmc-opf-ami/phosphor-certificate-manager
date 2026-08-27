@@ -80,7 +80,7 @@ class Manager : public internal::ManagerInterface
 
     /** @brief Implementation for Install chain certificate
      *
-     *  @parm[in] filepath
+     *  @param[in] filePath
      * */
     void installChain_Cert(const std::string filePath);
 

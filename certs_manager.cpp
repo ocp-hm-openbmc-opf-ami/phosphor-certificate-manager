@@ -75,6 +75,7 @@ constexpr auto defaultKeyCurveID = "secp224r1";
 // PEM certificate block markers, defined in go/rfc/7468.
 constexpr std::string_view beginCertificate = "-----BEGIN CERTIFICATE-----";
 constexpr std::string_view endCertificate = "-----END CERTIFICATE-----";
+constexpr size_t maxHttpsChainCertificates = 5;
 
 // Smart pointers to wrap openssl C types that need explicit free
 using BIO_ptr = std::unique_ptr<BIO, decltype(&BIO_free)>;
@@ -304,7 +305,7 @@ void Manager::installChain_Cert(const std::string filePath)
         elog<InternalFailure>();
     }
     std::vector<std::string> httpsChain = splitCertificates(sourceFile);
-    if (httpsChain.size() > 5)
+    if (httpsChain.size() > maxHttpsChainCertificates)
     {
         elog<NotAllowed>(NotAllowedReason("Certificates limit reached"));
     }
@@ -504,7 +505,7 @@ void Manager::replaceCertificate(Certificate* const certificate,
         sdbusplus::common::xyz::openbmc_project::certs::convertForMessage(
             certType);
 
-    syslog(LOG_INFO, "Get cert %s \r\n", std::string(contypestr).c_str());
+    lg2::info("Get cert type, TYPE:{TYPE}", "TYPE", contypestr);
 
     if (contypestr == "xyz.openbmc_project.Certs.Certificate.Type.PEM")
     {
@@ -549,6 +550,12 @@ void Manager::replaceCertificate(Certificate* const certificate,
             lg2::error("Failed to parse PEM chain leaf cert, ERR:{ERR}", "ERR",
                        e.what());
         }
+    }
+    else
+    {
+        lg2::error("Unsupported certificate type for replace, TYPE:{TYPE}",
+                   "TYPE", contypestr);
+        elog<InternalFailure>();
     }
 }
 
