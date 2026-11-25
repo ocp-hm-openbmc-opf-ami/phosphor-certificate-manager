@@ -10,15 +10,6 @@ project(
     meson_version: '>=1.1.1',
 )
 
-if (get_option('tests').enabled())
-# Apply local patches at configure time; --forward is a no-op if already applied
-run_command(
-    'patch', '-p1', '--forward',
-    '-i', meson.source_root() / 'patches/0001-renew-rekey.patch',
-    check: false,
-)
-endif
-
 cpp = meson.get_compiler('cpp')
 
 if (get_option('tests').enabled())
