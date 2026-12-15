@@ -38,7 +38,9 @@ namespace phosphor::certs
 namespace
 {
 namespace fs = std::filesystem;
+using ::sdbusplus::xyz::openbmc_project::Certs::Error::CertificateExists;
 using ::sdbusplus::xyz::openbmc_project::Certs::Error::InvalidCertificate;
+using ::sdbusplus::xyz::openbmc_project::Certs::Error::PrivateKeyNotFound;
 using ::sdbusplus::xyz::openbmc_project::Common::Error::InternalFailure;
 using ::testing::Eq;
 using ::testing::Return;
@@ -423,8 +425,6 @@ TEST_F(TestCertificates, InvokeInstallSameCertTwice)
     // Check that installed cert is identical to input one
     EXPECT_TRUE(compareFiles(certificateFile, verifyPath));
 
-    using NotAllowed =
-        sdbusplus::xyz::openbmc_project::Common::Error::NotAllowed;
     EXPECT_THROW(
         {
             try
@@ -432,12 +432,12 @@ TEST_F(TestCertificates, InvokeInstallSameCertTwice)
                 // Try to install the same certificate second time
                 mainApp.install(certificateFile);
             }
-            catch (const NotAllowed& e)
+            catch (const CertificateExists& e)
             {
                 throw;
             }
         },
-        NotAllowed);
+        CertificateExists);
 
     // Check that the original certificate has been not removed
     EXPECT_FALSE(fs::is_empty(verifyDir));
@@ -627,12 +627,12 @@ TEST_F(TestCertificates, TestNoCertificateFile)
                 MainApp mainApp(&manager);
                 mainApp.install(uploadFile);
             }
-            catch (const InternalFailure& e)
+            catch (const InvalidCertificate& e)
             {
                 throw;
             }
         },
-        InternalFailure);
+        InvalidCertificate);
     EXPECT_FALSE(fs::exists(verifyPath));
 }
 
@@ -914,12 +914,12 @@ TEST_F(TestInvalidCertificate, TestMissingPrivateKey)
                 MainApp mainApp(&manager);
                 mainApp.install(certificateFile);
             }
-            catch (const InternalFailure& e)
+            catch (const PrivateKeyNotFound& e)
             {
                 throw;
             }
         },
-        InternalFailure);
+        PrivateKeyNotFound);
     EXPECT_FALSE(fs::exists(verifyPath));
 }
 
@@ -960,8 +960,6 @@ TEST_F(TestInvalidCertificate, TestMissingCeritificate)
  */
 TEST_F(TestCertificates, TestCertInstallNotAllowed)
 {
-    using NotAllowed =
-        sdbusplus::xyz::openbmc_project::Common::Error::NotAllowed;
     std::string endpoint("ldap");
     CertificateType type = CertificateType::client;
     std::string installPath(certDir + "/" + certificateFile);
@@ -984,12 +982,12 @@ TEST_F(TestCertificates, TestCertInstallNotAllowed)
                 // install second certificate
                 mainApp.install(certificateFile);
             }
-            catch (const NotAllowed& e)
+            catch (const CertificateExists& e)
             {
                 throw;
             }
         },
-        NotAllowed);
+        CertificateExists);
 }
 
 TEST_F(TestCertificates, TestGenerateCSR)
