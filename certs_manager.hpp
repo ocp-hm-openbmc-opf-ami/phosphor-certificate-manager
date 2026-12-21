@@ -121,7 +121,7 @@ class Manager : public internal::ManagerInterface
 
     /** @brief Generate Private key and CSR file
      *  Generates the Private key file and CSR file based on the input
-     *  parameters. Validation of the parameters is callers responsibility.
+     *  parameters. Validation of the parameters is caller's responsibility.
      *  At present supports only RSA algorithm type
      *
      *  @param[in] alternativeNames - Additional hostnames of the component that
@@ -291,7 +291,7 @@ class Manager : public internal::ManagerInterface
     bool isExtendedKeyUsage(const std::string& usage);
 
     /** @brief Create CSR D-Bus object by reading the data in the CSR file
-     *  @param[in] statis - SUCCESS/FAILURE In CSR generation.
+     *  @param[in] status - SUCCESS/FAILURE In CSR generation.
      */
     void createCSRObject(const Status& status);
 
@@ -308,6 +308,19 @@ class Manager : public internal::ManagerInterface
      *  Load certificate and create certificate object
      */
     void createCertificates();
+
+    /** @brief Restore authority certificates from a persisted authorities
+     *  list at boot, without re-staging a copy of the list.
+     *
+     *  Stale entries in the install directory (individual certificates,
+     *  symlinks and staging directories orphaned by an interrupted
+     *  installAll()) are removed on a best-effort basis; the authorities list
+     *  file itself is never copied, moved or rewritten.
+     *
+     *  @param[in] authoritiesListFilePath - Path to the persisted list.
+     */
+    void restoreAuthoritiesList(
+        const std::filesystem::path& authoritiesListFilePath);
 
     /** @brief Create RSA private key file
      *  Create RSA private key file by generating rsa key if not created
